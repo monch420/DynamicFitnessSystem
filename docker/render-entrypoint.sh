@@ -14,5 +14,6 @@ fi
 
 php artisan config:cache
 php artisan migrate --force
+php artisan db:seed --class=AdminUserSeeder --force
 
 exec "$@"

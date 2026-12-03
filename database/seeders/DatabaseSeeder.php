@@ -8,25 +8,14 @@ use App\Models\Member;
 use App\Models\PricingPlan;
 use App\Models\Review;
 use App\Models\Setting;
-use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
-use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $adminPassword = config('app.admin_password');
-        if (! is_string($adminPassword) || trim($adminPassword) === '') {
-            throw new RuntimeException('Set ADMIN_PASSWORD before running database seeding.');
-        }
-
-        User::updateOrCreate(
-            ['email' => 'admin@dynamicworkout.com'],
-            ['name' => 'Admin', 'password' => Hash::make($adminPassword)]
-        );
+        $this->call(AdminUserSeeder::class);
 
         $settings = [
             'gym_name' => 'Dynamic Workout',

@@ -10,8 +10,10 @@ use App\Models\PricingPlan;
 use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
+use Database\Seeders\AdminUserSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 use Tests\TestCase;
@@ -72,6 +74,20 @@ class GymOperationsTest extends TestCase
         $this->expectExceptionMessage('Set ADMIN_PASSWORD before running database seeding.');
 
         (new DatabaseSeeder)->run();
+    }
+
+    public function test_admin_user_seeder_updates_existing_password_from_config(): void
+    {
+        $admin = User::factory()->create([
+            'email' => 'admin@dynamicworkout.com',
+            'password' => Hash::make('old-password'),
+        ]);
+        config(['app.admin_password' => 'new-test-password']);
+
+        (new AdminUserSeeder)->run();
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertTrue(Hash::check('new-test-password', $admin->fresh()->password));
     }
 
     public function test_all_admin_operations_tabs_render(): void

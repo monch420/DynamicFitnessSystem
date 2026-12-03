@@ -13,6 +13,8 @@
 
 The root `render.yaml` provisions a free web service and PostgreSQL database for a demo deployment. Connect the GitHub repository to Render and create a Blueprint from this file; enter a unique `ADMIN_PASSWORD` when prompted. The first deploy seeds demo content. Render's free web service can sleep when idle, and its free PostgreSQL database expires after 30 days, so do not use this configuration for real member data or live operations.
 
+On Render, changing `ADMIN_PASSWORD` and restarting or redeploying the service updates the seeded admin login without reseeding the demo records.
+
 The seeder adds editable rate cards plus clearly labeled demo members, check-ins, coach profiles, and member reviews for a populated pitch/demo. Replace demo member/contact details and confirm rates, hours, address, phone, and Messenger URL in the admin before using this for live operations. The seeded admin password is for setup only; change it immediately.
 
 Admin operations include lead conversion, member records and 30-day renewals, payment history, QR passes, front-desk check-ins, renewal reminders, CSV lead export, reviews, rates, and gym settings. Run `php artisan test` to validate the application.
