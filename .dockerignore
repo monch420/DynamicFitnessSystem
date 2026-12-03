@@ -1,0 +1,12 @@
+.env
+.env.*
+.git
+.github
+.phpunit.cache
+.phpunit.result.cache
+node_modules
+public/build
+public/hot
+storage/logs
+tests
+vendor
