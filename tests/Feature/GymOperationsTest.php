@@ -71,7 +71,7 @@ class GymOperationsTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('Set ADMIN_PASSWORD before running database seeding.');
 
-        (new DatabaseSeeder())->run();
+        (new DatabaseSeeder)->run();
     }
 
     public function test_all_admin_operations_tabs_render(): void

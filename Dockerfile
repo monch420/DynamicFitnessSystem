@@ -4,6 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY resources ./resources
+RUN mkdir -p public
 COPY vite.config.js ./
 RUN npm run build
 
