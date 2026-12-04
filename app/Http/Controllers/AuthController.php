@@ -17,6 +17,7 @@ class AuthController extends Controller
         $cred = $request->validate(['email' => 'required|email', 'password' => 'required']);
 
         if (Auth::attempt($cred, $request->boolean('remember'))) {
+            $request->session()->forget('kiosk_active');
             $request->session()->regenerate();
             return redirect()->intended(route('admin.dashboard'));
         }

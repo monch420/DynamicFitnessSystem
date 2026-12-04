@@ -6,21 +6,52 @@ if (kiosk) {
     const video = document.getElementById('scannerVideo');
     const placeholder = document.getElementById('scannerPlaceholder');
     const startButton = document.getElementById('startScanner');
+    const fullscreenButton = document.getElementById('fullscreenToggle');
     const cameraStatus = document.getElementById('cameraStatus');
     const result = document.getElementById('kioskResult');
     const resultTitle = document.getElementById('kioskResultTitle');
+    const resultMember = document.getElementById('kioskResultMember');
     const resultMessage = document.getElementById('kioskResultMessage');
     const reader = new BrowserQRCodeReader();
     let scannerControls = null;
     let requestInFlight = false;
     let lastCode = '';
     let lastCodeAt = 0;
+    let resultTimer = null;
 
-    const showResult = (state, title, message) => {
+    fullscreenButton.addEventListener('click', async () => {
+        try {
+            if (document.fullscreenElement) {
+                await document.exitFullscreen();
+            } else {
+                await document.documentElement.requestFullscreen();
+            }
+        } catch {
+            cameraStatus.textContent = 'Fullscreen is unavailable in this browser.';
+        }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+        const isFullscreen = document.fullscreenElement === document.documentElement;
+        fullscreenButton.innerHTML = isFullscreen
+            ? '<i class="bi bi-fullscreen-exit me-1"></i>Exit fullscreen'
+            : '<i class="bi bi-fullscreen me-1"></i>Fullscreen';
+    });
+
+    const showResult = (state, title, memberName, message) => {
         result.className = `kiosk-result mt-4 ${state}`;
         result.hidden = false;
         resultTitle.textContent = title;
+        resultMember.textContent = memberName || '';
+        resultMember.hidden = !memberName;
         resultMessage.textContent = message;
+        window.clearTimeout(resultTimer);
+        resultTimer = window.setTimeout(() => {
+            result.hidden = true;
+            if (scannerControls) {
+                cameraStatus.textContent = 'Scanner is active and ready for the next member.';
+            }
+        }, 6000);
     };
 
     const post = async (url, values) => {
@@ -46,13 +77,18 @@ if (kiosk) {
 
     const displayResponse = (payload) => {
         const titles = {
-            success: 'Check-in complete',
-            warning: 'Check-in complete · Renewal soon',
-            expired: 'Membership expired',
-            not_found: 'Code not found',
+            success: 'Active',
+            warning: 'Expiring Soon',
+            expired: 'Expired',
+            not_found: 'Not Found',
         };
         const state = payload.state === 'warning' ? 'warning' : (payload.state === 'success' ? 'success' : 'error');
-        showResult(state, titles[payload.state] || 'Unable to check in', payload.member_name ? `${payload.member_name} · ${payload.message}` : payload.message);
+        showResult(
+            state,
+            titles[payload.state] || 'Unable to check in',
+            payload.member_name,
+            payload.message || 'Check-in could not be completed. Please try again.'
+        );
     };
 
     const sendMemberCode = async (code) => {
@@ -82,8 +118,8 @@ if (kiosk) {
         }
 
         if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-            cameraStatus.textContent = 'Camera access needs HTTPS and a Safari version that supports camera scanning. Use manual member-code entry instead.';
-            showResult('error', 'Camera unavailable', 'Open this kiosk over HTTPS, allow camera access, or enter the member code manually.');
+            cameraStatus.textContent = 'Camera scanning requires a secure connection and a browser with camera support.';
+            showResult('error', 'Camera unavailable', '', 'Ask the owner to check the kiosk camera setup.');
             return;
         }
 
@@ -102,42 +138,12 @@ if (kiosk) {
             scannerControls = null;
             const permissionDenied = error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError';
             cameraStatus.textContent = permissionDenied
-                ? 'Camera permission was denied. Allow camera access in Safari Settings or use manual entry.'
-                : 'Could not start the camera. Check Safari camera permission and use manual entry if needed.';
-            showResult('error', 'Scanner could not start', cameraStatus.textContent);
+                ? 'Camera permission was denied. Allow camera access in your browser settings.'
+                : 'Could not start the camera. Check camera permission and try again.';
+            showResult('error', 'Scanner could not start', '', cameraStatus.textContent);
         } finally {
             startButton.disabled = false;
         }
-    });
-
-    document.getElementById('manualMemberForm').addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const code = document.getElementById('memberCode');
-        await sendMemberCode(code.value);
-        code.select();
-    });
-
-    document.querySelectorAll('[data-visitor-type]').forEach((button) => {
-        button.addEventListener('click', async () => {
-            if (requestInFlight) {
-                return;
-            }
-
-            requestInFlight = true;
-            button.disabled = true;
-            try {
-                const payload = await post(kiosk.dataset.visitorUrl, {
-                    type: button.dataset.visitorType,
-                    visitor_name: document.getElementById('visitorName').value.trim() || null,
-                });
-                displayResponse(payload);
-            } catch (error) {
-                displayResponse(error.payload || { state: 'error', message: 'Could not log this visit. Please try again.' });
-            } finally {
-                requestInFlight = false;
-                button.disabled = false;
-            }
-        });
     });
 
     document.addEventListener('visibilitychange', () => {

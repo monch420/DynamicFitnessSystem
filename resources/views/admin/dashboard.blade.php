@@ -22,7 +22,7 @@ body{background:#0b0e12}.admin-top{background:rgba(10,12,15,.94);border-bottom:1
     </div>
     <nav class="nav admin-nav flex-nowrap gap-1 pb-2" aria-label="Gym operations">
       @foreach($tabs as [$key,$icon,$label])<a class="nav-link {{ $tab===$key?'active':'' }}" href="{{ route('admin.dashboard',['tab'=>$key]) }}"><i class="bi {{ $icon }} me-1"></i>{{ $label }}@if($key==='inquiries' && $counts['New'])<span class="badge text-bg-danger ms-1">{{ $counts['New'] }}</span>@endif</a>@endforeach
-      <a class="nav-link" href="{{ route('kiosk.show') }}"><i class="bi bi-display me-1"></i>Kiosk</a>
+      <form method="POST" action="{{ route('admin.kiosk.enter') }}">@csrf<button class="nav-link border-0 bg-transparent"><i class="bi bi-display me-1"></i>Enter Kiosk</button></form>
     </nav>
   </div>
 </header>
@@ -57,7 +57,7 @@ body{background:#0b0e12}.admin-top{background:rgba(10,12,15,.94);border-bottom:1
   @endif
 
   @if($tab==='front-desk')
-  <div class="d-flex align-items-end justify-content-between flex-wrap gap-3 mb-4"><div><div class="section-kicker">Quick entry · {{ now('Asia/Manila')->format('M j') }}</div><h1 class="admin-heading athletic mb-0">Front desk.</h1></div><a href="{{ route('kiosk.show') }}" class="btn btn-outline-light"><i class="bi bi-display me-1"></i>Open Kiosk View</a></div>
+  <div class="d-flex align-items-end justify-content-between flex-wrap gap-3 mb-4"><div><div class="section-kicker">Quick entry · {{ now('Asia/Manila')->format('M j') }}</div><h1 class="admin-heading athletic mb-0">Front desk.</h1></div><form method="POST" action="{{ route('admin.kiosk.enter') }}">@csrf<button class="btn btn-outline-light"><i class="bi bi-display me-1"></i>Enter Kiosk</button></form></div>
   <div class="row g-4">
     <div class="col-xl-5">
       <div class="dw-card p-4 mb-3"><div class="section-kicker">One-tap visitor log</div><h2 class="h3 athletic mt-1">Day visit</h2><form method="POST" action="{{ route('admin.check-ins.store') }}" class="mt-3">@csrf<input type="hidden" name="type" id="walkinType" value="walk_in"><div class="mb-3"><label class="form-label">Visitor name <span class="text-muted2">(optional)</span></label><input name="visitor_name" class="form-control" placeholder="Name for the logbook"></div><div class="d-grid gap-2"><button class="btn btn-orange btn-lg" onclick="document.getElementById('walkinType').value='walk_in'"><i class="bi bi-person-walking me-2"></i>Walk-In · ₱100</button><button class="btn btn-outline-lime btn-lg" onclick="document.getElementById('walkinType').value='student'"><i class="bi bi-mortarboard-fill me-2"></i>Student · ₱80</button><button class="btn btn-outline-light" onclick="document.getElementById('walkinType').value='free_pass'"><i class="bi bi-ticket-perforated me-2"></i>1-Day Free Pass · ₱0</button></div></form></div>

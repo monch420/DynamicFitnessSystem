@@ -10,16 +10,9 @@ class KioskAccess
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $configuredPin = (string) config('kiosk.pin');
-        $sessionFingerprint = (string) $request->session()->get('kiosk_pin_fingerprint', '');
-        $authorized = strlen($configuredPin) >= config('kiosk.minimum_pin_length')
-            && $request->session()->get('kiosk_authenticated') === true
-            && $sessionFingerprint !== ''
-            && hash_equals(hash('sha256', $configuredPin), $sessionFingerprint);
-
-        if (! $authorized) {
+        if ($request->session()->get('kiosk_active') !== true) {
             if ($request->expectsJson()) {
-                return response()->json(['message' => 'Kiosk access expired. Unlock the kiosk to continue.'], 403);
+                return response()->json(['message' => 'Enter Kiosk from the Admin Dashboard to authorize this session.'], 403);
             }
 
             return redirect()->route('kiosk.show');

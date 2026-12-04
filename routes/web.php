@@ -11,12 +11,9 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::post('/inquiries', [InquiryController::class, 'store'])->middleware('throttle:10,1')->name('inquiries.store');
 
 Route::get('/kiosk', [KioskController::class, 'show'])->name('kiosk.show');
-Route::post('/kiosk/unlock', [KioskController::class, 'unlock'])->middleware('throttle:5,1')->name('kiosk.unlock');
 
 Route::middleware(['kiosk.access', 'throttle:30,1'])->prefix('kiosk')->name('kiosk.')->group(function () {
     Route::post('/check-ins/member', [KioskController::class, 'checkInMember'])->name('member-check-in');
-    Route::post('/check-ins/visitor', [KioskController::class, 'checkInVisitor'])->name('visitor-check-in');
-    Route::post('/lock', [KioskController::class, 'lock'])->name('lock');
 });
 
 Route::middleware('guest')->group(function () {
@@ -27,7 +24,7 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 
 Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
-    Route::get('/kiosk', fn () => redirect()->route('kiosk.show'))->name('kiosk');
+    Route::post('/kiosk/enter', [KioskController::class, 'enter'])->name('kiosk.enter');
     Route::get('/inquiries/export', [AdminController::class, 'exportInquiries'])->name('inquiries.export');
 
     Route::patch('/inquiries/{inquiry}', [AdminController::class, 'updateInquiry'])->name('inquiries.update');

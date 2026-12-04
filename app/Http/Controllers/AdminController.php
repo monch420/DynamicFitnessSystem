@@ -44,6 +44,7 @@ class AdminController extends Controller
         $todayCheckIns = CheckIn::with('member')->whereBetween('checked_in_at', [$todayStart, $todayEnd])->latest('checked_in_at')->get();
         $todayMemberPayments = MemberPayment::whereBetween('created_at', [$todayStart, $todayEnd])->sum('amount_paid');
         $monthlyPlan = PricingPlan::where('category', 'monthly')->where('is_active', true)->orderBy('sort_order')->first();
+        $settings = Setting::all_kv();
 
         return view('admin.dashboard', [
             'tab' => $tab,
@@ -72,7 +73,7 @@ class AdminController extends Controller
             ],
             'plans' => PricingPlan::orderBy('sort_order')->get(),
             'reviews' => Review::latest()->get(),
-            's' => Setting::all_kv(),
+            's' => $settings,
         ]);
     }
 
@@ -340,6 +341,7 @@ class AdminController extends Controller
             'address' => 'required|string|max:255',
             'maps_url' => 'nullable|url|max:255',
         ]);
+
         foreach ($d as $k => $v) {
             Setting::put($k, $v);
         }

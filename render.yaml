@@ -3,6 +3,7 @@ services:
     name: dynamic-fitness-system
     runtime: docker
     plan: free
+    autoDeployTrigger: commit
     healthCheckPath: /
     initialDeployHook: php artisan db:seed --force
     envVars:

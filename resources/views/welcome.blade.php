@@ -5,6 +5,7 @@
   $tel = preg_replace('/\D+/', '', $phone);
   $mapsUrl = $s['maps_url'] ?? 'https://www.google.com/maps/search/?api=1&query=Izekiah+Building+Santo+Tomas+Calabuso+Binan+Laguna';
   $messengerUrl = $s['messenger_url'] ?? '';
+  $scheduleData = ['weeklySchedule' => $weeklySchedule, 'hoursLines' => $hoursLines];
 @endphp
 @push('head')
 <style>
@@ -12,7 +13,22 @@
 .navbar{background:rgba(10,12,15,.9);backdrop-filter:blur(16px);border-bottom:1px solid rgba(255,255,255,.08)}
 .navbar-brand{font-family:'Barlow Condensed',sans-serif;font-size:1.28rem;letter-spacing:.03em;text-transform:uppercase}
 .navbar .nav-link{color:#c6cbd2}.navbar .nav-link:hover{color:var(--dw-green)}
-.live-status.closed{color:#fecaca;background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25)}
+.live-status-button{cursor:pointer;display:inline-flex;align-items:center;gap:.45rem;font:inherit;font-size:.76rem;letter-spacing:.03em}
+.live-status-button.closed{color:#fecaca;background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25)}
+.live-status-button:hover{filter:brightness(1.12)}
+.schedule-menu{width:min(360px,calc(100vw - 2rem));max-height:calc(100vh - 7rem);overflow:auto;background:#12161c;border:1px solid var(--dw-line);border-radius:16px;box-shadow:0 18px 48px rgba(0,0,0,.4)}
+.schedule-menu .dropdown-header{color:#f8fafc;font-size:1rem;font-weight:700}
+.schedule-menu .schedule-day{display:flex;justify-content:space-between;gap:1rem;padding:.45rem .6rem;border-radius:8px;color:#cbd5e1}
+.schedule-menu .schedule-day.is-today{background:rgba(34,197,94,.12);color:#bbf7d0;font-weight:700}
+.schedule-menu .schedule-day.is-today::after{content:"Today";font-size:.72rem;color:var(--dw-green)}
+.schedule-menu .schedule-day.is-today span:last-of-type{margin-left:auto}
+.schedule-menu .schedule-live{color:#bbf7d0}
+.schedule-menu .schedule-live.closed{color:#fecaca}
+.price-card{transition:border-color .2s ease,box-shadow .2s ease}
+.price-card.selected{border-color:var(--dw-green);box-shadow:0 0 0 2px rgba(34,197,94,.22),0 16px 40px rgba(0,0,0,.24)}
+.selected-plan-summary{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1rem;margin-bottom:1.25rem;border:1px solid rgba(34,197,94,.38);border-radius:12px;background:rgba(34,197,94,.08)}
+.selected-plan-summary .plan-summary-price{color:#bbf7d0;white-space:nowrap}
+.selected-plan-summary .btn{flex-shrink:0}
 .hero{min-height:630px;display:flex;align-items:center;position:relative;overflow:hidden;padding:7rem 0 5rem;background:linear-gradient(90deg,rgba(8,10,12,.94) 0%,rgba(8,10,12,.76) 45%,rgba(8,10,12,.34) 100%),linear-gradient(0deg,#0a0c0f 0%,transparent 25%,rgba(0,0,0,.2) 100%),url('{{ asset('assets/images/hero-gym.jpg') }}') center 43%/cover}
 .hero:after{content:"";position:absolute;inset:auto 0 0;height:5px;background:linear-gradient(90deg,var(--dw-red) 0 45%,#20242a 45% 54%,var(--dw-green) 54%)}
 .hero-content{position:relative;z-index:1}.hero h1{font-size:clamp(3.2rem,8vw,6.6rem);line-height:.91;max-width:780px}.hero h1 span{display:block;color:var(--dw-green)}.hero-kicker{color:#fecaca;letter-spacing:.16em;font-size:.74rem;font-weight:800}
@@ -57,7 +73,36 @@ footer{border-top:1px solid var(--dw-line);background:#080a0c}
         <li class="nav-item"><a class="nav-link" href="#gym">The Gym</a></li><li class="nav-item"><a class="nav-link" href="#rates">Rates</a></li><li class="nav-item"><a class="nav-link" href="#coaches">Coaches</a></li><li class="nav-item"><a class="nav-link" href="#location">Find Us</a></li>
       </ul>
       <div class="d-flex align-items-center gap-2 flex-wrap py-2 py-lg-0">
-        <span class="live-status {{ str_starts_with($openingStatus, 'CLOSED') ? 'closed' : '' }}"><i class="bi bi-circle-fill me-1" style="font-size:.48rem"></i>{{ $openingStatus }}</span>
+        <div class="dropdown">
+          <button id="openingStatusButton" class="live-status live-status-button {{ $isOpen ? '' : 'closed' }}" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-controls="scheduleMenu">
+            <i class="bi bi-clock-history" aria-hidden="true"></i><span id="openingStatusText" aria-live="polite">{{ $openingStatus }}</span><i class="bi bi-chevron-down small" aria-hidden="true"></i>
+          </button>
+          <div id="scheduleMenu" class="dropdown-menu dropdown-menu-end schedule-menu p-3" aria-labelledby="openingStatusButton">
+            <div class="dropdown-header px-0 pt-0">Gym hours &amp; location</div>
+            <div class="d-flex justify-content-between align-items-start gap-2 mb-3">
+              <div><div class="small text-muted2">Live status</div><strong id="scheduleStatusText" class="schedule-live {{ $isOpen ? '' : 'closed' }}">{{ $openingStatus }}</strong></div>
+              <div class="text-end"><div class="small text-muted2">Manila time</div><time id="manilaCurrentTime" class="small fw-bold">{{ now('Asia/Manila')->format('D, M j · g:i A') }}</time></div>
+            </div>
+            <div class="small text-muted2 text-uppercase mb-1">Weekly schedule</div>
+            <div id="weeklyScheduleList">
+              @foreach($scheduleDisplay as $day)
+                <div class="schedule-day" data-schedule-day="{{ $day['index'] }}"><span>{{ $day['name'] }}</span><span>{{ $day['hours'] }}</span></div>
+              @endforeach
+            </div>
+            @if($hoursLines)
+              <details class="small text-muted2 mt-2">
+                <summary>Hours as saved</summary>
+                <ul id="rawHoursLines" class="mb-0 mt-2 ps-3">
+                  @foreach($hoursLines as $line)<li>{{ $line }}</li>@endforeach
+                </ul>
+              </details>
+            @endif
+            <div class="d-flex gap-2 mt-3 pt-3 border-top" style="border-color:var(--dw-line)!important">
+              <a class="btn btn-lime btn-sm flex-fill" href="tel:{{ $tel }}"><i class="bi bi-telephone-fill me-1"></i>Call Gym</a>
+              <a class="btn btn-outline-lime btn-sm flex-fill" href="{{ $mapsUrl }}" target="_blank" rel="noopener"><i class="bi bi-map-fill me-1"></i>Directions</a>
+            </div>
+          </div>
+        </div>
         <a href="#claim" class="btn btn-lime btn-sm px-3">Claim Free Pass</a>
       </div>
     </div>
@@ -126,7 +171,7 @@ footer{border-top:1px solid var(--dw-line);background:#080a0c}
           <ul class="list-unstyled mb-4">
             @foreach($plan->featureList() as $feature)<li class="mb-2 small"><i class="bi bi-check-circle-fill text-lime me-2"></i>{{ $feature }}</li>@endforeach
           </ul>
-          <button type="button" class="btn {{ $plan->is_popular ? 'btn-lime' : 'btn-outline-lime' }} w-100 mt-auto select-plan" data-plan-id="{{ $plan->id }}" data-plan-name="{{ $plan->name }}" data-plan-category="{{ $plan->category }}">Inquire / Select Plan</button>
+          <button type="button" class="btn {{ $plan->is_popular ? 'btn-lime' : 'btn-outline-lime' }} w-100 mt-auto select-plan" data-plan-id="{{ $plan->id }}" data-plan-name="{{ $plan->name }}" data-plan-category="{{ $plan->category }}" data-plan-price="{{ number_format($plan->price, $plan->price == floor($plan->price) ? 0 : 2) }}" data-plan-unit="{{ $plan->unit }}" aria-pressed="false">Inquire / Select Plan</button>
         </div>
       </div>
       @empty<p class="text-center text-muted2">Rates coming soon.</p>@endforelse
@@ -141,8 +186,8 @@ footer{border-top:1px solid var(--dw-line);background:#080a0c}
         <div class="d-flex gap-3 align-items-center mt-4"><span class="icon-bubble flex-shrink-0"><i class="bi bi-chat-heart"></i></span><div><strong>Prefer to talk?</strong><div class="text-muted2 small">Call {{ $phone }} or message the gym directly.</div></div></div>
       </div>
       <div class="col-lg-7 reveal"><div class="dw-card p-4 p-md-5">
-        <h3 class="h2 mb-1">Claim your day pass</h3><p class="text-muted2 mb-4">We’ll help you find a good time to come in.</p>
-        <div id="selectedPlanWrap" class="alert d-none py-2 px-3 mb-3" style="background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.3);color:#bbf7d0"><i class="bi bi-check-circle-fill me-2"></i>Selected plan: <strong id="selectedPlanName"></strong><button type="button" class="btn-close float-end" aria-label="Remove selected plan" id="clearPlan"></button></div>
+        <h3 id="claimTitle" class="h2 mb-1">Claim your day pass</h3><p id="claimSubtitle" class="text-muted2 mb-4">We’ll help you find a good time to come in.</p>
+        <div id="selectedPlanWrap" class="selected-plan-summary d-none" aria-live="polite"><span><span class="small text-muted2 d-block">Selected plan</span><strong id="selectedPlanName"></strong></span><strong id="selectedPlanPrice" class="plan-summary-price"></strong><button type="button" class="btn btn-sm btn-outline-light" id="clearPlan">Change / Clear</button></div>
         <form id="inquiryForm" method="POST" action="{{ route('inquiries.store') }}" novalidate>
           @csrf
           <input type="hidden" name="pricing_plan_id" id="pricingPlanId">
@@ -154,7 +199,7 @@ footer{border-top:1px solid var(--dw-line);background:#080a0c}
           </div>
           <div class="mb-3"><label class="form-label">Anything you’d like us to know?</label><textarea name="message" rows="3" maxlength="1000" class="form-control" placeholder="New to training? Ask us about getting started."></textarea></div>
           <div id="formError" class="alert alert-danger d-none py-2"></div>
-          <button id="submitBtn" class="btn btn-lime btn-lg w-100"><i class="bi bi-send-fill me-1"></i> Send My Inquiry</button>
+          <button id="submitBtn" class="btn btn-lime btn-lg w-100"><i class="bi bi-send-fill me-1"></i><span id="submitBtnLabel">Send My Inquiry</span></button>
           <div class="text-center text-muted2 small mt-3">Your details are only used to respond to your inquiry.</div>
         </form>
       </div></div>
@@ -243,12 +288,222 @@ footer{border-top:1px solid var(--dw-line);background:#080a0c}
 @push('scripts')
 <script>
 (() => {
-  const form=document.getElementById('inquiryForm'),button=document.getElementById('submitBtn'),error=document.getElementById('formError'),goal=form.elements.goal,planInput=document.getElementById('pricingPlanId'),planWrap=document.getElementById('selectedPlanWrap');
-  document.querySelectorAll('.select-plan').forEach(select=>select.addEventListener('click',()=>{planInput.value=select.dataset.planId;document.getElementById('selectedPlanName').textContent=select.dataset.planName;planWrap.classList.remove('d-none');goal.value=select.dataset.planCategory==='student'?'Student Rate':select.dataset.planCategory==='personal_training'?'Personal Training':'General Fitness';document.getElementById('claim').scrollIntoView({behavior:'smooth'});setTimeout(()=>form.elements.full_name.focus({preventScroll:true}),450)}));
-  document.getElementById('clearPlan').addEventListener('click',()=>{planInput.value='';planWrap.classList.add('d-none')});
-  document.querySelectorAll('[data-filter]').forEach(filter=>filter.addEventListener('click',()=>{document.querySelectorAll('[data-filter]').forEach(item=>item.classList.remove('active'));filter.classList.add('active');document.querySelectorAll('.plan-item').forEach(card=>{const categoryMatch=filter.dataset.filter==='walk_in'?['walk_in','student'].includes(card.dataset.category):filter.dataset.filter===card.dataset.category;const visible=filter.dataset.filter==='all'||categoryMatch;card.classList.toggle('d-none',!visible);if(visible)card.classList.add('is-visible')})}));
-  document.querySelectorAll('[data-lightbox]').forEach(card=>card.addEventListener('click',()=>{document.getElementById('lightboxImage').src=card.dataset.lightbox;document.getElementById('lightboxImage').alt=card.dataset.caption;document.getElementById('lightboxCaption').textContent=card.dataset.caption;new bootstrap.Modal('#lightboxModal').show()}));
-  form.addEventListener('submit',async event=>{event.preventDefault();error.classList.add('d-none');if(!form.checkValidity()){form.reportValidity();return}button.disabled=true;const original=button.innerHTML;button.innerHTML='<span class="spinner-border spinner-border-sm me-2"></span>Sending…';try{const response=await fetch(form.action,{method:'POST',body:new FormData(form),headers:{'Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content}});const data=await response.json();if(!response.ok)throw new Error(data.errors?Object.values(data.errors).flat().join(' '):(data.message||'Something went wrong.'));document.getElementById('sName').textContent=data.name.split(' ')[0];document.getElementById('sSms').href=data.sms;const messenger=document.getElementById('sMsgr');if(data.messenger){messenger.href=data.messenger;messenger.classList.remove('d-none')}else messenger.classList.add('d-none');new bootstrap.Modal('#successModal').show();form.reset();planInput.value='';planWrap.classList.add('d-none')}catch(exception){error.textContent=exception.message;error.classList.remove('d-none')}finally{button.disabled=false;button.innerHTML=original}});
+  const form=document.getElementById('inquiryForm');
+  const button=document.getElementById('submitBtn');
+  const submitLabel=document.getElementById('submitBtnLabel');
+  const error=document.getElementById('formError');
+  const goal=form.elements.goal;
+  const planInput=document.getElementById('pricingPlanId');
+  const planWrap=document.getElementById('selectedPlanWrap');
+  const claimTitle=document.getElementById('claimTitle');
+  const claimSubtitle=document.getElementById('claimSubtitle');
+  const selectedPlanName=document.getElementById('selectedPlanName');
+  const selectedPlanPrice=document.getElementById('selectedPlanPrice');
+  const defaultClaim={
+    title:claimTitle.textContent,
+    subtitle:claimSubtitle.textContent,
+    submit:submitLabel.textContent
+  };
+
+  const formatPrice=(price,unit)=>`₱${price}${unit ? ` ${unit}` : ''}`;
+  const setSelectedCard=(selectedButton)=>{
+    document.querySelectorAll('.select-plan').forEach(planButton=>{
+      const selected=planButton===selectedButton;
+      planButton.closest('.price-card').classList.toggle('selected',selected);
+      planButton.textContent=selected?'Selected ✓':planButton.dataset.defaultLabel;
+      planButton.setAttribute('aria-pressed',String(selected));
+    });
+  };
+  const resetPlanSelection=()=>{
+    planInput.value='';
+    planWrap.classList.add('d-none');
+    selectedPlanName.textContent='';
+    selectedPlanPrice.textContent='';
+    claimTitle.textContent=defaultClaim.title;
+    claimSubtitle.textContent=defaultClaim.subtitle;
+    submitLabel.textContent=defaultClaim.submit;
+    setSelectedCard(null);
+  };
+
+  document.querySelectorAll('.select-plan').forEach(planButton=>{
+    planButton.dataset.defaultLabel=planButton.textContent.trim();
+    planButton.addEventListener('click',()=>{
+      const {planId,planName,planCategory,planPrice,planUnit}=planButton.dataset;
+      const price=formatPrice(planPrice,planUnit);
+      planInput.value=planId;
+      selectedPlanName.textContent=planName;
+      selectedPlanPrice.textContent=price;
+      planWrap.classList.remove('d-none');
+      setSelectedCard(planButton);
+
+      if(planCategory==='monthly'){
+        claimTitle.textContent=`Inquire: ${planName}`;
+        claimSubtitle.textContent=`${price}. Tell us your preferred start date and we’ll confirm availability and payment options.`;
+        submitLabel.textContent=`Inquire About ${planName}`;
+        goal.value='General Fitness';
+      }else if(planCategory==='personal_training'){
+        claimTitle.textContent=`Book ${planName}`;
+        claimSubtitle.textContent=`${price}. Share your goals and preferred coaching times so our team can follow up about your coaching intake.`;
+        submitLabel.textContent='Book This PT Package';
+        goal.value='Personal Training';
+      }else if(planCategory==='student'){
+        claimTitle.textContent='Claim Your Student Rate';
+        claimSubtitle.textContent=`${price}. Bring a valid student ID so the team can confirm your rate.`;
+        submitLabel.textContent='Inquire About Student Rate';
+        goal.value='Student Rate';
+      }else{
+        claimTitle.textContent='Claim Your Walk-In Pass';
+        claimSubtitle.textContent=`${price}. Let us know when you’d like to come in.`;
+        submitLabel.textContent='Inquire About Walk-In Pass';
+        goal.value='General Fitness';
+      }
+
+      document.getElementById('claim').scrollIntoView({
+        behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'
+      });
+      setTimeout(()=>form.elements.full_name.focus({preventScroll:true}),450);
+    });
+  });
+  document.getElementById('clearPlan').addEventListener('click',resetPlanSelection);
+
+  const scheduleData=@json($scheduleData);
+  const weekdayIndices={Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
+  const formatMinute=minute=>{
+    const hour=Math.floor((minute%1440)/60);
+    return `${hour%12||12}:${String(minute%60).padStart(2,'0')} ${hour<12?'AM':'PM'}`;
+  };
+  const refreshOpeningStatus=()=>{
+    const now=new Date();
+    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{
+      timeZone:'Asia/Manila',
+      weekday:'short',
+      hour:'2-digit',
+      minute:'2-digit',
+      hourCycle:'h23'
+    }).formatToParts(now).map(part=>[part.type,part.value]));
+    const today=weekdayIndices[parts.weekday];
+    const minute=Number(parts.hour)*60+Number(parts.minute);
+    const schedule=scheduleData.weeklySchedule;
+    const todayHours=schedule[today];
+    let closingMinute=null;
+
+    if(todayHours&&todayHours[0]<todayHours[1]&&minute>=todayHours[0]&&minute<todayHours[1]){
+      closingMinute=todayHours[1];
+    }else if(todayHours&&todayHours[0]>todayHours[1]&&minute>=todayHours[0]){
+      closingMinute=todayHours[1];
+    }else{
+      const yesterdayHours=schedule[(today+6)%7];
+      if(yesterdayHours&&yesterdayHours[0]>yesterdayHours[1]&&minute<yesterdayHours[1]){
+        closingMinute=yesterdayHours[1];
+      }
+    }
+
+    let isOpen=closingMinute!==null;
+    let status=isOpen?`OPEN NOW · Closes ${formatMinute(closingMinute)}`:'';
+    if(!isOpen){
+      for(let offset=0;offset<=7;offset++){
+        const day=(today+offset)%7;
+        const dayHours=schedule[day];
+        if(!dayHours||(offset===0&&dayHours[0]<=minute))continue;
+        status=`CLOSED · Opens ${offset===0?'':`${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][day]} `}${formatMinute(dayHours[0])}`;
+        break;
+      }
+      if(!status)status='CLOSED · Opening hours unavailable';
+    }
+
+    const openingStatusButton=document.getElementById('openingStatusButton');
+    openingStatusButton.classList.toggle('closed',!isOpen);
+    document.getElementById('openingStatusText').textContent=status;
+    const scheduleStatus=document.getElementById('scheduleStatusText');
+    scheduleStatus.textContent=status;
+    scheduleStatus.classList.toggle('closed',!isOpen);
+    document.getElementById('manilaCurrentTime').textContent=new Intl.DateTimeFormat('en-PH',{
+      timeZone:'Asia/Manila',
+      weekday:'short',
+      month:'short',
+      day:'numeric',
+      hour:'numeric',
+      minute:'2-digit',
+      hour12:true
+    }).format(now);
+    document.querySelectorAll('[data-schedule-day]').forEach(row=>{
+      row.classList.toggle('is-today',Number(row.dataset.scheduleDay)===today);
+    });
+  };
+  const rawHoursList=document.getElementById('rawHoursLines');
+  if(rawHoursList){
+    rawHoursList.replaceChildren(...scheduleData.hoursLines.map(line=>{
+      const item=document.createElement('li');
+      item.textContent=line;
+      return item;
+    }));
+  }
+  refreshOpeningStatus();
+  window.setInterval(refreshOpeningStatus,60000);
+  window.addEventListener('pageshow',refreshOpeningStatus);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshOpeningStatus()});
+
+  document.querySelectorAll('[data-filter]').forEach(filter=>filter.addEventListener('click',()=>{
+    document.querySelectorAll('[data-filter]').forEach(item=>item.classList.remove('active'));
+    filter.classList.add('active');
+    document.querySelectorAll('.plan-item').forEach(card=>{
+      const categoryMatch=filter.dataset.filter==='walk_in'
+        ?['walk_in','student'].includes(card.dataset.category)
+        :filter.dataset.filter===card.dataset.category;
+      const visible=filter.dataset.filter==='all'||categoryMatch;
+      card.classList.toggle('d-none',!visible);
+      if(visible)card.classList.add('is-visible');
+    });
+  }));
+  document.querySelectorAll('[data-lightbox]').forEach(card=>card.addEventListener('click',()=>{
+    document.getElementById('lightboxImage').src=card.dataset.lightbox;
+    document.getElementById('lightboxImage').alt=card.dataset.caption;
+    document.getElementById('lightboxCaption').textContent=card.dataset.caption;
+    new bootstrap.Modal('#lightboxModal').show();
+  }));
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    error.classList.add('d-none');
+    if(!form.checkValidity()){
+      form.reportValidity();
+      return;
+    }
+    button.disabled=true;
+    const originalSubmitLabel=submitLabel.textContent;
+    submitLabel.textContent='Sending…';
+    try{
+      const response=await fetch(form.action,{
+        method:'POST',
+        body:new FormData(form),
+        headers:{
+          'Accept':'application/json',
+          'X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content
+        }
+      });
+      const data=await response.json();
+      if(!response.ok){
+        throw new Error(data.errors?Object.values(data.errors).flat().join(' '):(data.message||'Something went wrong.'));
+      }
+      document.getElementById('sName').textContent=data.name.split(' ')[0];
+      document.getElementById('sSms').href=data.sms;
+      const messenger=document.getElementById('sMsgr');
+      if(data.messenger){
+        messenger.href=data.messenger;
+        messenger.classList.remove('d-none');
+      }else{
+        messenger.classList.add('d-none');
+      }
+      new bootstrap.Modal('#successModal').show();
+      form.reset();
+      resetPlanSelection();
+    }catch(exception){
+      error.textContent=exception.message;
+      error.classList.remove('d-none');
+    }finally{
+      button.disabled=false;
+      if(submitLabel.textContent==='Sending…')submitLabel.textContent=originalSubmitLabel;
+    }
+  });
 })();
 </script>
 @endpush

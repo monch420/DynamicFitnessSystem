@@ -34,6 +34,12 @@ class GymOperationsTest extends TestCase
         ]);
     }
 
+    private function enterKiosk(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->post(route('admin.kiosk.enter'))->assertRedirect(route('kiosk.show'));
+    }
+
     public function test_public_inquiry_submission_records_selected_plan_and_keeps_sms_payload(): void
     {
         Mail::fake();
@@ -57,13 +63,13 @@ class GymOperationsTest extends TestCase
     public function test_admin_authentication_protects_operations_dashboard(): void
     {
         $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
-        $this->get(route('admin.kiosk'))->assertRedirect(route('login'));
         $admin = User::factory()->create(['email' => 'staff@example.com', 'password' => bcrypt('secret123')]);
 
         $this->post(route('login.attempt'), ['email' => $admin->email, 'password' => 'secret123'])
-            ->assertRedirect(route('admin.kiosk'));
+            ->assertRedirect(route('admin.dashboard'));
         $this->get(route('admin.dashboard'))->assertOk()->assertSee('Today at Dynamic.');
-        $this->get(route('admin.kiosk'))->assertRedirect(route('kiosk.show'));
+        $this->post(route('admin.kiosk.enter'))->assertRedirect(route('kiosk.show'));
+        $this->assertGuest();
     }
 
     public function test_database_seeder_requires_an_admin_password(): void
@@ -98,51 +104,80 @@ class GymOperationsTest extends TestCase
         foreach (['overview', 'front-desk', 'members', 'alerts', 'inquiries', 'rates', 'reviews', 'settings'] as $tab) {
             $this->get(route('admin.dashboard', ['tab' => $tab]))->assertOk();
         }
-        $this->get(route('kiosk.show'))->assertOk()->assertSee('Unlock kiosk')->assertDontSee('Staff Dashboard');
-    }
-
-    public function test_kiosk_unlock_clears_admin_login_and_does_not_grant_admin_access(): void
-    {
-        config(['kiosk.pin' => 'desk-pin-92814']);
-        $this->actingAs(User::factory()->create());
-
+        $this->get(route('admin.dashboard', ['tab' => 'settings']))
+            ->assertDontSee('kiosk_pin')
+            ->assertDontSee('Kiosk PIN');
         $this->get(route('kiosk.show'))
             ->assertOk()
-            ->assertHeader('Cache-Control', 'no-store, private')
-            ->assertSee('Unlock kiosk');
-        $this->assertGuest();
+            ->assertSee('Kiosk is locked.')
+            ->assertSee('Sign in to the Admin Dashboard and tap')
+            ->assertDontSee('Start scanner')
+            ->assertDontSee('Kiosk PIN');
+    }
 
+    public function test_entering_kiosk_logs_out_admin_and_opens_qr_scanner(): void
+    {
         $this->actingAs(User::factory()->create());
-        $this->post(route('kiosk.unlock'), ['pin' => 'desk-pin-92814'])
+        $this->post(route('admin.kiosk.enter'))
             ->assertRedirect(route('kiosk.show'));
 
         $this->assertGuest();
-        $this->get(route('kiosk.show'))->assertOk()->assertSee('Start scanner')->assertDontSee('Staff Dashboard');
+        $this->assertSame(true, session('kiosk_active'));
         $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
+        $this->get(route('kiosk.show'))
+            ->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Start scanner')
+            ->assertSee('data-kiosk', false)
+            ->assertSee('Fullscreen')
+            ->assertDontSee('PIN')
+            ->assertDontSee('Unlock')
+            ->assertDontSee('Lock kiosk')
+            ->assertDontSee('Back to Admin')
+            ->assertDontSee('Enter Kiosk')
+            ->assertDontSee('Manual member code')
+            ->assertDontSee('manualMemberForm')
+            ->assertDontSee('data-visitor-type', false)
+            ->assertDontSee('visitorName')
+            ->assertDontSee('Day passes')
+            ->assertDontSee('Walk-In')
+            ->assertDontSee('Student')
+            ->assertDontSee('href="'.route('home').'"', false)
+            ->assertDontSee('/admin/dashboard')
+            ->assertDontSee('<a ', false);
+    }
+
+    public function test_admin_login_revokes_the_previous_kiosk_session(): void
+    {
+        $admin = User::factory()->create([
+            'email' => 'kiosk-owner@example.test',
+            'password' => bcrypt('secure-password'),
+        ]);
+        $this->actingAs($admin);
+        $this->post(route('admin.kiosk.enter'))->assertRedirect(route('kiosk.show'));
+        $this->assertGuest();
+
+        $this->post(route('login.attempt'), [
+            'email' => $admin->email,
+            'password' => 'secure-password',
+        ])->assertRedirect(route('admin.dashboard'));
+        $this->assertAuthenticatedAs($admin);
+        $this->postJson(route('kiosk.member-check-in'), ['member_code' => 'DWF0001001'])
+            ->assertForbidden();
     }
 
     public function test_kiosk_actions_are_denied_without_kiosk_access(): void
     {
-        config(['kiosk.pin' => 'desk-pin-92814']);
-
-        $this->postJson(route('kiosk.visitor-check-in'), ['type' => 'walk_in'])
+        $this->get(route('kiosk.show'))->assertSee('Kiosk is locked.');
+        $this->postJson(route('kiosk.member-check-in'), ['member_code' => 'DWF0001001'])
             ->assertForbidden();
-        $this->assertSame(0, CheckIn::count());
-    }
-
-    public function test_rotating_the_kiosk_pin_invalidates_existing_kiosk_access(): void
-    {
-        config(['kiosk.pin' => 'desk-pin-92814']);
-        $this->post(route('kiosk.unlock'), ['pin' => 'desk-pin-92814'])->assertRedirect(route('kiosk.show'));
-
-        config(['kiosk.pin' => 'new-desk-pin-38159']);
-        $this->postJson(route('kiosk.visitor-check-in'), ['type' => 'walk_in'])->assertForbidden();
+        $this->postJson('/kiosk/check-ins/visitor', ['type' => 'walk_in'])
+            ->assertNotFound();
         $this->assertSame(0, CheckIn::count());
     }
 
     public function test_kiosk_scans_allow_active_members_and_warn_for_expiring_members(): void
     {
-        config(['kiosk.pin' => 'desk-pin-92814']);
         $today = Carbon::today('Asia/Manila');
         $active = Member::create([
             'name' => 'Active Member',
@@ -162,7 +197,7 @@ class GymOperationsTest extends TestCase
             'amount_paid' => 800,
             'payment_method' => 'Cash',
         ]);
-        $this->post(route('kiosk.unlock'), ['pin' => 'desk-pin-92814'])->assertRedirect(route('kiosk.show'));
+        $this->enterKiosk();
 
         $this->postJson(route('kiosk.member-check-in'), ['member_code' => strtolower($active->member_code)])
             ->assertOk()
@@ -183,7 +218,6 @@ class GymOperationsTest extends TestCase
 
     public function test_kiosk_rejects_expired_member_scans_without_logging_a_check_in(): void
     {
-        config(['kiosk.pin' => 'desk-pin-92814']);
         $today = Carbon::today('Asia/Manila');
         $expired = Member::create([
             'name' => 'Expired Member',
@@ -194,34 +228,13 @@ class GymOperationsTest extends TestCase
             'amount_paid' => 800,
             'payment_method' => 'Cash',
         ]);
-        $this->post(route('kiosk.unlock'), ['pin' => 'desk-pin-92814'])->assertRedirect(route('kiosk.show'));
+        $this->enterKiosk();
 
         $this->postJson(route('kiosk.member-check-in'), ['member_code' => $expired->member_code])
             ->assertUnprocessable()
             ->assertJsonPath('state', 'expired')
             ->assertJsonPath('member_name', 'Expired Member');
         $this->assertSame(0, CheckIn::count());
-    }
-
-    public function test_kiosk_visitor_quick_actions_log_the_existing_rates(): void
-    {
-        config(['kiosk.pin' => 'desk-pin-92814']);
-        $this->post(route('kiosk.unlock'), ['pin' => 'desk-pin-92814'])->assertRedirect(route('kiosk.show'));
-
-        foreach ([
-            ['type' => 'walk_in', 'amount_paid' => 100],
-            ['type' => 'student', 'amount_paid' => 80],
-            ['type' => 'free_pass', 'amount_paid' => 0],
-        ] as $visit) {
-            $this->postJson(route('kiosk.visitor-check-in'), $visit)
-                ->assertOk()
-                ->assertJsonPath('state', 'success');
-        }
-
-        $this->assertDatabaseCount('check_ins', 3);
-        $this->assertDatabaseHas('check_ins', ['type' => 'walk_in', 'amount_paid' => 100]);
-        $this->assertDatabaseHas('check_ins', ['type' => 'student', 'amount_paid' => 80]);
-        $this->assertDatabaseHas('check_ins', ['type' => 'free_pass', 'amount_paid' => 0]);
     }
 
     public function test_member_creation_and_renewal_record_payment_and_extend_expiry(): void
@@ -260,9 +273,21 @@ class GymOperationsTest extends TestCase
     public function test_check_in_logs_paid_visitors_and_rejects_expired_members(): void
     {
         $this->actingAs(User::factory()->create());
+        $this->get(route('admin.dashboard', ['tab' => 'front-desk']))
+            ->assertOk()
+            ->assertSee('Enter Kiosk')
+            ->assertSee('Walk-In · ₱100')
+            ->assertSee('Student · ₱80')
+            ->assertSee('1-Day Free Pass')
+            ->assertSee('Member code');
+
         $this->post(route('admin.check-ins.store'), ['type' => 'student', 'visitor_name' => 'Student Guest'])
             ->assertRedirect(route('admin.dashboard', ['tab' => 'front-desk']));
         $this->assertDatabaseHas('check_ins', ['visitor_name' => 'Student Guest', 'type' => 'student', 'amount_paid' => 80]);
+        $this->post(route('admin.check-ins.store'), ['type' => 'walk_in', 'visitor_name' => 'Walk-in Guest'])
+            ->assertRedirect(route('admin.dashboard', ['tab' => 'front-desk']));
+        $this->post(route('admin.check-ins.store'), ['type' => 'free_pass', 'visitor_name' => 'Pass Guest'])
+            ->assertRedirect(route('admin.dashboard', ['tab' => 'front-desk']));
 
         $active = Member::create([
             'name' => 'Expiring Member',
@@ -288,7 +313,9 @@ class GymOperationsTest extends TestCase
         ]);
         $this->post(route('admin.check-ins.store'), ['type' => 'member', 'member_code' => $expired->member_code])
             ->assertSessionHasErrors('member_code');
-        $this->assertSame(2, CheckIn::count());
+        $this->assertSame(4, CheckIn::count());
+        $this->assertDatabaseHas('check_ins', ['visitor_name' => 'Walk-in Guest', 'type' => 'walk_in', 'amount_paid' => 100]);
+        $this->assertDatabaseHas('check_ins', ['visitor_name' => 'Pass Guest', 'type' => 'free_pass', 'amount_paid' => 0]);
     }
 
     public function test_inquiry_can_be_converted_to_a_paid_monthly_member(): void
@@ -314,22 +341,43 @@ class GymOperationsTest extends TestCase
     {
         $plan = $this->monthlyPlan();
 
-        $this->get(route('home'))->assertOk()->assertSee($plan->name)->assertSee('Claim your day pass');
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee($plan->name)
+            ->assertSee('Claim your day pass')
+            ->assertSee('id="claimTitle"', false)
+            ->assertSee('id="claimSubtitle"', false)
+            ->assertSee('id="selectedPlanPrice"', false)
+            ->assertSee('data-plan-price="800"', false)
+            ->assertSee('data-plan-unit="/ month"', false);
     }
 
     public function test_public_open_status_uses_manila_hours_and_finds_the_next_opening(): void
     {
-        Setting::put('hours', "Mon–Fri: 7:00 AM – 10:00 PM\nSaturday: 7:00 AM – 9:00 PM\nSunday: Closed");
         $previousTime = Carbon::getTestNow();
         try {
-            Carbon::setTestNow(Carbon::parse('2026-12-03 15:27:00', 'Asia/Manila'));
-            $this->get(route('home'))->assertOk()->assertSee('OPEN NOW');
+            Carbon::setTestNow(Carbon::parse('2026-12-03 00:00:00', 'UTC'));
+            foreach ([
+                'Mon–Fri: 7:00 AM – 10:00 PM',
+                'Monday–Friday: 7 AM - 10 PM',
+                'Mon - Sat: 7:00AM-10:00PM',
+                '7:00 AM – 10:00 PM',
+            ] as $hours) {
+                Setting::put('hours', $hours);
+                $this->get(route('home'))
+                    ->assertOk()
+                    ->assertSee('OPEN NOW · Closes 10:00 PM')
+                    ->assertSee('weeklySchedule')
+                    ->assertSee($hours);
+            }
 
-            Carbon::setTestNow(Carbon::parse('2026-12-03 22:00:00', 'Asia/Manila'));
-            $this->get(route('home'))->assertOk()->assertSee('CLOSED · Opens 7:00 AM');
-
-            Carbon::setTestNow(Carbon::parse('2026-12-06 23:00:00', 'Asia/Manila'));
-            $this->get(route('home'))->assertOk()->assertSee('CLOSED · Opens 7:00 AM');
+            Setting::put('hours', "Sunday: Closed\nMonday–Friday: 7 AM - 10 PM\nSaturday: Closed");
+            Carbon::setTestNow(Carbon::parse('2026-12-06 15:00:00', 'UTC'));
+            $this->get(route('home'))
+                ->assertOk()
+                ->assertSee('CLOSED · Opens Mon 7:00 AM')
+                ->assertSee('Sunday')
+                ->assertSee('Closed');
         } finally {
             Carbon::setTestNow($previousTime);
         }
