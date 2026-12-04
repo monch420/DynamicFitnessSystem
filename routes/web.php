@@ -44,4 +44,8 @@ Route::middleware('admin.auth')->prefix('admin')->name('admin.')->group(function
     Route::post('/reviews', [AdminController::class, 'storeReview'])->name('reviews.store');
     Route::put('/reviews/{review}', [AdminController::class, 'updateReview'])->name('reviews.update');
     Route::delete('/reviews/{review}', [AdminController::class, 'deleteReview'])->name('reviews.destroy');
+
+    Route::post('/coaches', [AdminController::class, 'storeCoach'])->name('coaches.store');
+    Route::put('/coaches/{coach}', [AdminController::class, 'updateCoach'])->name('coaches.update');
+    Route::delete('/coaches/{coach}', [AdminController::class, 'deleteCoach'])->name('coaches.destroy');
 });

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\CheckIn;
+use App\Models\Coach;
 use App\Models\Inquiry;
 use App\Models\Member;
 use App\Models\MemberPayment;
@@ -103,7 +104,7 @@ class GymOperationsTest extends TestCase
         $this->actingAs(User::factory()->create());
         $this->monthlyPlan();
 
-        foreach (['overview', 'front-desk', 'members', 'alerts', 'inquiries', 'rates', 'reviews', 'settings'] as $tab) {
+        foreach (['overview', 'front-desk', 'members', 'alerts', 'inquiries', 'rates', 'coaches', 'reviews', 'settings'] as $tab) {
             $this->get(route('admin.dashboard', ['tab' => $tab]))->assertOk();
         }
         $this->get(route('admin.dashboard', ['tab' => 'settings']))
@@ -115,6 +116,78 @@ class GymOperationsTest extends TestCase
             ->assertSee('Sign in to the Admin Dashboard and tap')
             ->assertDontSee('Start scanner')
             ->assertDontSee('Kiosk PIN');
+    }
+
+    public function test_admin_can_manage_homepage_coaches_and_active_profiles_are_sorted(): void
+    {
+        config(['app.admin_auth_enabled' => true]);
+        $this->actingAs(User::factory()->create());
+
+        $this->get(route('admin.dashboard', ['tab' => 'coaches']))
+            ->assertOk()
+            ->assertSee('Add Coach')
+            ->assertSee('Active coaches appear on the homepage in sort order.');
+
+        $this->post(route('admin.coaches.store'), [
+            'name' => 'Coach Order First Test',
+            'title' => 'Strength coaching',
+            'bio' => 'First coach profile.',
+            'sort_order' => 5,
+        ])->assertRedirect(route('admin.dashboard', ['tab' => 'coaches']));
+        $first = Coach::where('name', 'Coach Order First Test')->firstOrFail();
+        $this->assertTrue($first->is_active);
+
+        $this->post(route('admin.coaches.store'), [
+            'name' => 'Coach Order Second Test',
+            'title' => 'Beginner coaching',
+            'bio' => 'Second coach profile.',
+            'sort_order' => 1,
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.dashboard', ['tab' => 'coaches']));
+        $second = Coach::where('name', 'Coach Order Second Test')->firstOrFail();
+
+        $homepage = $this->get(route('home'))->assertOk()->getContent();
+        $firstPosition = strpos($homepage, 'Coach Order First Test');
+        $secondPosition = strpos($homepage, 'Coach Order Second Test');
+        $this->assertNotFalse($firstPosition);
+        $this->assertNotFalse($secondPosition);
+        $this->assertLessThan($firstPosition, $secondPosition);
+
+        $this->put(route('admin.coaches.update', $first), [
+            'name' => 'Coach Updated First Test',
+            'title' => 'Updated strength coaching',
+            'bio' => 'Updated coach profile.',
+            'sort_order' => 0,
+        ])->assertRedirect(route('admin.dashboard', ['tab' => 'coaches']));
+        $this->assertDatabaseHas('coaches', [
+            'id' => $first->id,
+            'name' => 'Coach Updated First Test',
+            'sort_order' => 0,
+            'is_active' => false,
+        ]);
+        $this->get(route('home'))
+            ->assertDontSee('Coach Updated First Test')
+            ->assertSee('Coach Order Second Test');
+
+        $this->put(route('admin.coaches.update', $first), [
+            'name' => 'Coach Updated First Test',
+            'title' => 'Updated strength coaching',
+            'bio' => 'Updated coach profile.',
+            'sort_order' => 0,
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.dashboard', ['tab' => 'coaches']));
+
+        $homepage = $this->get(route('home'))->assertOk()->getContent();
+        $firstPosition = strpos($homepage, 'Coach Updated First Test');
+        $secondPosition = strpos($homepage, 'Coach Order Second Test');
+        $this->assertNotFalse($firstPosition);
+        $this->assertNotFalse($secondPosition);
+        $this->assertLessThan($secondPosition, $firstPosition);
+
+        $this->delete(route('admin.coaches.destroy', $second))
+            ->assertRedirect(route('admin.dashboard', ['tab' => 'coaches']));
+        $this->assertDatabaseMissing('coaches', ['id' => $second->id]);
+        $this->get(route('home'))->assertDontSee('Coach Order Second Test');
     }
 
     public function test_entering_kiosk_logs_out_admin_and_opens_qr_scanner(): void

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CheckIn;
+use App\Models\Coach;
 use App\Models\Inquiry;
 use App\Models\Member;
 use App\Models\MemberPayment;
@@ -73,6 +74,7 @@ class AdminController extends Controller
             ],
             'plans' => PricingPlan::orderBy('sort_order')->get(),
             'reviews' => Review::latest()->get(),
+            'coaches' => Coach::orderBy('sort_order')->orderBy('id')->get(),
             's' => $settings,
         ]);
     }
@@ -379,5 +381,43 @@ class AdminController extends Controller
         $review->delete();
 
         return redirect()->route('admin.dashboard', ['tab' => 'reviews'])->with('success', 'Review deleted.');
+    }
+
+    /* Coaches */
+    private function coachRules(): array
+    {
+        return [
+            'name' => 'required|string|max:120',
+            'title' => 'required|string|max:120',
+            'bio' => 'required|string|max:600',
+            'sort_order' => 'nullable|integer|min:0',
+        ];
+    }
+
+    public function storeCoach(Request $request)
+    {
+        $data = $request->validate($this->coachRules());
+        $data['sort_order'] = $data['sort_order'] ?? 0;
+        $data['is_active'] = $request->boolean('is_active', true);
+        Coach::create($data);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'coaches'])->with('success', 'Coach added.');
+    }
+
+    public function updateCoach(Request $request, Coach $coach)
+    {
+        $data = $request->validate($this->coachRules());
+        $data['sort_order'] = $data['sort_order'] ?? 0;
+        $data['is_active'] = $request->boolean('is_active');
+        $coach->update($data);
+
+        return redirect()->route('admin.dashboard', ['tab' => 'coaches'])->with('success', 'Coach updated.');
+    }
+
+    public function deleteCoach(Coach $coach)
+    {
+        $coach->delete();
+
+        return redirect()->route('admin.dashboard', ['tab' => 'coaches'])->with('success', 'Coach deleted.');
     }
 }

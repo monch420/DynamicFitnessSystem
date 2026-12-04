@@ -4,7 +4,7 @@
   $tabs = [
     ['overview','bi-grid-1x2-fill','Overview'],['front-desk','bi-qr-code-scan','Front Desk'],['members','bi-people-fill','Members'],
     ['alerts','bi-bell-fill','Renewals'],['inquiries','bi-inbox-fill','Inquiries'],['rates','bi-tags-fill','Rates'],
-    ['reviews','bi-star-fill','Reviews'],['settings','bi-gear-fill','Settings'],
+    ['coaches','bi-person-badge-fill','Coaches'],['reviews','bi-star-fill','Reviews'],['settings','bi-gear-fill','Settings'],
   ];
   $badgeClass = ['Active'=>'text-bg-success','Expiring Soon'=>'text-bg-warning','Expired'=>'text-bg-danger'];
 @endphp
@@ -108,6 +108,79 @@ body{background:#0b0e12}.admin-top{background:rgba(10,12,15,.94);border-bottom:1
     @foreach($plans as $plan)<tr><td>{{ $plan->sort_order }}</td><td><strong>{{ $plan->name }}</strong></td><td>{{ \App\Models\PricingPlan::CATEGORIES[$plan->category] }}</td><td class="mono">₱{{ number_format($plan->price,2) }} <span class="small text-muted2">{{ $plan->unit }}</span></td><td><form method="POST" action="{{ route('admin.plans.popular',$plan) }}">@csrf @method('PATCH')<button class="btn btn-sm {{ $plan->is_popular?'btn-lime':'btn-outline-secondary' }}"><i class="bi bi-star-fill"></i></button></form></td><td>{!! $plan->is_active?'<span class="badge text-bg-success">Visible</span>':'<span class="badge text-bg-secondary">Hidden</span>' !!}</td><td class="text-nowrap"><button class="btn btn-sm btn-outline-light" onclick='openPlan(@json($plan))'><i class="bi bi-pencil"></i></button><form class="d-inline" method="POST" action="{{ route('admin.plans.destroy',$plan) }}" onsubmit="return confirm('Delete this plan?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form></td></tr>@endforeach
   </tbody></table></div></div>
   <div class="modal fade" id="planModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered modal-lg"><form id="planForm" method="POST" class="modal-content dw-card">@csrf<span id="planMethod"></span><div class="modal-header border-0"><h2 class="modal-title h4 athletic" id="planTitle">Add Plan</h2><button class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body row g-3"><div class="col-md-8"><label class="form-label">Plan name</label><input name="name" id="p_name" class="form-control" required></div><div class="col-md-4"><label class="form-label">Category</label><select name="category" id="p_category" class="form-select">@foreach(\App\Models\PricingPlan::CATEGORIES as $key=>$label)<option value="{{ $key }}">{{ $label }}</option>@endforeach</select></div><div class="col-md-4"><label class="form-label">Price</label><input type="number" step=".01" min="0" name="price" id="p_price" class="form-control" required></div><div class="col-md-4"><label class="form-label">Unit</label><input name="unit" id="p_unit" class="form-control"></div><div class="col-md-4"><label class="form-label">Display order</label><input type="number" min="0" name="sort_order" id="p_sort" class="form-control" value="0"></div><div class="col-12"><label class="form-label">Features, one per line</label><textarea name="features" id="p_features" rows="4" class="form-control"></textarea></div><div class="col-6 form-check form-switch ms-3"><input class="form-check-input" type="checkbox" name="is_popular" id="p_popular" value="1"><label class="form-check-label" for="p_popular">Popular plan</label></div><div class="col-5 form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" id="p_active" value="1" checked><label class="form-check-label" for="p_active">Visible on website</label></div></div><div class="modal-footer border-0"><button class="btn btn-lime">Save Plan</button></div></form></div></div>
+  @endif
+
+  @if($tab==='coaches')
+  <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-3">
+    <div><div class="section-kicker">Homepage profiles</div><h1 class="admin-heading athletic mb-0">Coaches.</h1></div>
+    <button class="btn btn-lime" onclick="openCoach()"><i class="bi bi-plus-lg me-1"></i>Add Coach</button>
+  </div>
+  <p class="text-muted2 mb-4">Active coaches appear on the homepage in sort order. Hidden coaches stay saved here and can be made visible again.</p>
+  <div class="row g-3">
+    @forelse($coaches as $coach)
+    <div class="col-md-6 col-xl-4">
+      <article class="dw-card p-4 h-100 d-flex flex-column">
+        <div class="d-flex gap-3 align-items-start">
+          <div class="coach-mark flex-shrink-0">{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($coach->name, 0, 1)) }}</div>
+          <div class="flex-grow-1 min-w-0">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+              <span class="badge {{ $coach->is_active ? 'text-bg-success' : 'text-bg-secondary' }}">{{ $coach->is_active ? 'Visible' : 'Hidden' }}</span>
+              <span class="small text-muted2">Order {{ $coach->sort_order }}</span>
+            </div>
+            <div class="section-kicker mt-2">{{ $coach->title }}</div>
+            <h2 class="h3 mt-1 mb-2">{{ $coach->name }}</h2>
+          </div>
+        </div>
+        <p class="text-muted2 mt-3 flex-grow-1">{{ $coach->bio }}</p>
+        <div class="d-flex gap-2 mt-2">
+          <button type="button" class="btn btn-sm btn-outline-light" onclick='openCoach(@json($coach))'><i class="bi bi-pencil me-1"></i>Edit</button>
+          <form method="POST" action="{{ route('admin.coaches.destroy', $coach) }}" onsubmit="return confirm('Delete this coach profile?')">
+            @csrf @method('DELETE')
+            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Delete</button>
+          </form>
+        </div>
+      </article>
+    </div>
+    @empty
+    <div class="col-12"><div class="dw-card p-4 text-center text-muted2">No coach profiles yet. Add the first coach to display them on the homepage.</div></div>
+    @endforelse
+  </div>
+
+  <div class="modal fade" id="coachModal" tabindex="-1" aria-labelledby="coachModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form id="coachForm" method="POST" action="{{ route('admin.coaches.store') }}" class="modal-content dw-card">
+        @csrf
+        <span id="coachMethod"></span>
+        <div class="modal-header border-0">
+          <h2 class="modal-title h4 athletic" id="coachModalTitle">Add Coach</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3"><label for="coachName" class="form-label">Name</label><input id="coachName" name="name" class="form-control" maxlength="120" required></div>
+          <div class="mb-3"><label for="coachTitle" class="form-label">Title</label><input id="coachTitle" name="title" class="form-control" maxlength="120" placeholder="Strength & beginner coaching" required></div>
+          <div class="mb-3"><label for="coachBio" class="form-label">Bio</label><textarea id="coachBio" name="bio" class="form-control" rows="4" maxlength="600" required></textarea></div>
+          <div class="mb-3"><label for="coachSortOrder" class="form-label">Homepage sort order</label><input id="coachSortOrder" name="sort_order" type="number" min="0" class="form-control" value="0"></div>
+          <div class="form-check form-switch"><input id="coachActive" name="is_active" type="checkbox" value="1" class="form-check-input" checked><label for="coachActive" class="form-check-label">Visible on website</label></div>
+        </div>
+        <div class="modal-footer border-0"><button type="submit" class="btn btn-lime">Save Coach</button></div>
+      </form>
+    </div>
+  </div>
+  <script>
+    function openCoach(coach = null) {
+      const form = document.getElementById('coachForm');
+      form.reset();
+      form.action = coach ? @json(url('/admin/coaches')) + '/' + coach.id : @json(route('admin.coaches.store'));
+      document.getElementById('coachMethod').innerHTML = coach ? '<input type="hidden" name="_method" value="PUT">' : '';
+      document.getElementById('coachModalTitle').textContent = coach ? 'Edit Coach' : 'Add Coach';
+      document.getElementById('coachName').value = coach?.name ?? '';
+      document.getElementById('coachTitle').value = coach?.title ?? '';
+      document.getElementById('coachBio').value = coach?.bio ?? '';
+      document.getElementById('coachSortOrder').value = coach?.sort_order ?? 0;
+      document.getElementById('coachActive').checked = coach ? Boolean(coach.is_active) : true;
+      bootstrap.Modal.getOrCreateInstance(document.getElementById('coachModal')).show();
+    }
+  </script>
   @endif
 
   @if($tab==='reviews')
