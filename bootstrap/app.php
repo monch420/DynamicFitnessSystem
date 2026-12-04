@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use App\Http\Middleware\EnsureAdminAccess;
 use App\Http\Middleware\KioskAccess;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -13,6 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
+            'admin.auth' => EnsureAdminAccess::class,
             'kiosk.access' => KioskAccess::class,
         ]);
     })

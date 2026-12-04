@@ -276,7 +276,7 @@ footer{border-top:1px solid var(--dw-line);background:#080a0c}
       <div class="col-md-3 small text-muted2"><i class="bi bi-geo-alt me-1"></i>{{ $s['address'] ?? '' }}</div>
     </div>
     <hr class="my-4" style="border-color:var(--dw-line)">
-    <div class="d-flex flex-column flex-md-row justify-content-between small text-muted2 gap-2"><span>Dynamic Workout Fitness Center · Calabuso, Biñan</span><a href="{{ route('login') }}" class="text-muted2">Staff sign in</a></div>
+    <div class="d-flex flex-column flex-md-row justify-content-between small text-muted2 gap-2"><span>Dynamic Workout Fitness Center · Calabuso, Biñan</span><a href="{{ config('app.admin_auth_enabled') ? route('login') : route('admin.dashboard') }}" class="text-muted2">{{ config('app.admin_auth_enabled') ? 'Staff sign in' : 'Admin Dashboard' }}</a></div>
   </div>
 </footer>
 

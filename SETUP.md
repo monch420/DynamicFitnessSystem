@@ -8,6 +8,7 @@
 3. Images are already in `public/assets/images/`.
 4. `php artisan migrate --seed` then `php artisan serve`
 5. Admin: `/login` — `admin@dynamicworkout.com` and the password set in `ADMIN_PASSWORD`. Never commit the `.env` file or use a demo password in production.
+6. For a public, temporary admin preview, leave `ADMIN_AUTH_ENABLED=false` (the default). This exposes all admin data and actions to anyone with the URL; set `ADMIN_AUTH_ENABLED=true` and redeploy to require login again. Do not enable the preview against real member data.
 
 ## Render demo deployment
 

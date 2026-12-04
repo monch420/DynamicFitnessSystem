@@ -28,7 +28,13 @@
         <img src="{{ asset('assets/images/logo.jpg') }}" alt="Dynamic Workout" width="82" height="82" class="rounded-circle mb-4">
         <div class="section-kicker">Front desk · Kiosk mode</div>
         <h1 class="athletic display-4 mt-2">Kiosk is locked.</h1>
-        <p class="text-muted2 mb-0">Sign in to the Admin Dashboard and tap <strong class="text-light">Enter Kiosk</strong> to authorize this device.</p>
+        <p class="text-muted2 mb-0">
+          @if(config('app.admin_auth_enabled'))
+            Sign in to the Admin Dashboard and tap <strong class="text-light">Enter Kiosk</strong> to authorize this device.
+          @else
+            Open the Admin Dashboard and tap <strong class="text-light">Enter Kiosk</strong> to authorize this device.
+          @endif
+        </p>
       </section>
     @else
       <section data-kiosk data-member-url="{{ route('kiosk.member-check-in') }}">

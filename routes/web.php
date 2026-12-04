@@ -22,7 +22,7 @@ Route::middleware('guest')->group(function () {
 });
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-Route::middleware('auth')->prefix('admin')->name('admin.')->group(function () {
+Route::middleware('admin.auth')->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('dashboard');
     Route::post('/kiosk/enter', [KioskController::class, 'enter'])->name('kiosk.enter');
     Route::get('/inquiries/export', [AdminController::class, 'exportInquiries'])->name('inquiries.export');

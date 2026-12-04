@@ -62,6 +62,7 @@ class GymOperationsTest extends TestCase
 
     public function test_admin_authentication_protects_operations_dashboard(): void
     {
+        config(['app.admin_auth_enabled' => true]);
         $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
         $admin = User::factory()->create(['email' => 'staff@example.com', 'password' => bcrypt('secret123')]);
 
@@ -98,6 +99,7 @@ class GymOperationsTest extends TestCase
 
     public function test_all_admin_operations_tabs_render(): void
     {
+        config(['app.admin_auth_enabled' => true]);
         $this->actingAs(User::factory()->create());
         $this->monthlyPlan();
 
@@ -117,6 +119,7 @@ class GymOperationsTest extends TestCase
 
     public function test_entering_kiosk_logs_out_admin_and_opens_qr_scanner(): void
     {
+        config(['app.admin_auth_enabled' => true]);
         $this->actingAs(User::factory()->create());
         $this->post(route('admin.kiosk.enter'))
             ->assertRedirect(route('kiosk.show'));
@@ -149,6 +152,7 @@ class GymOperationsTest extends TestCase
 
     public function test_admin_login_revokes_the_previous_kiosk_session(): void
     {
+        config(['app.admin_auth_enabled' => true]);
         $admin = User::factory()->create([
             'email' => 'kiosk-owner@example.test',
             'password' => bcrypt('secure-password'),
@@ -164,6 +168,29 @@ class GymOperationsTest extends TestCase
         $this->assertAuthenticatedAs($admin);
         $this->postJson(route('kiosk.member-check-in'), ['member_code' => 'DWF0001001'])
             ->assertForbidden();
+    }
+
+    public function test_admin_preview_is_open_by_default_and_enter_kiosk_still_authorizes_check_ins(): void
+    {
+        config(['app.admin_auth_enabled' => false]);
+
+        $this->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Owner Preview');
+        $this->get(route('login'))->assertRedirect(route('admin.dashboard'));
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('href="'.route('admin.dashboard').'"', false)
+            ->assertSee('Admin Dashboard');
+
+        $this->post(route('admin.kiosk.enter'))->assertRedirect(route('kiosk.show'));
+        $this->get(route('kiosk.show'))
+            ->assertOk()
+            ->assertSee('Start scanner')
+            ->assertSee('data-kiosk', false);
+        $this->postJson(route('kiosk.member-check-in'), ['member_code' => 'DOESNOTEXIST'])
+            ->assertNotFound()
+            ->assertJsonPath('state', 'not_found');
     }
 
     public function test_kiosk_actions_are_denied_without_kiosk_access(): void
